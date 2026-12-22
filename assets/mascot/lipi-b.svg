@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 480" width="400" height="480" role="img" aria-label="B · Letter Lipi">
+  <rect width="400" height="480" rx="28" fill="#0E7C7B"/>
+  <path d="M200 58 q14 -34 52 -40 q-4 36 -34 52 z" fill="#2E5E3A"/>
+  <path d="M188 62 q-6 -36 -40 -48 q-6 36 20 56 z" fill="#2E5E3A"/>
+  <rect x="292" y="120" width="34" height="190" rx="17" fill="#D9A441"/>
+  <path d="M104 118 q96 -34 196 -6 l-4 30 q-92 -24 -188 4 z" fill="#F5F2EA"/>
+  <path d="M200 104 c76 0 124 52 124 122 c0 78 -54 126 -124 126 c-72 0 -124 -50 -124 -122 c0 -74 52 -126 124 -126 z" fill="#D9A441"/>
+  <ellipse cx="266" cy="158" rx="20" ry="26" fill="#0E7C7B"/>
+  <path d="M112 182 L156 192" stroke="#1A1710" stroke-width="11" stroke-linecap="round"/>
+  <path d="M200 192 L244 182" stroke="#1A1710" stroke-width="11" stroke-linecap="round"/>
+  <path d="M124 216 Q146 236 168 216" fill="none" stroke="#1A1710" stroke-width="11" stroke-linecap="round"/>
+  <path d="M208 216 Q230 236 252 216" fill="none" stroke="#1A1710" stroke-width="11" stroke-linecap="round"/>
+  <path d="M160 262 q18 14 36 2" fill="none" stroke="#1A1710" stroke-width="9" stroke-linecap="round"/>
+  <path d="M158 344 L158 386" stroke="#1A1710" stroke-width="15" stroke-linecap="round"/>
+  <path d="M244 344 L244 386" stroke="#1A1710" stroke-width="15" stroke-linecap="round"/>
+  <ellipse cx="166" cy="392" rx="27" ry="11" fill="#1A1710"/>
+  <ellipse cx="252" cy="392" rx="27" ry="11" fill="#1A1710"/>
+  <text x="200" y="448" text-anchor="middle" font-family="system-ui, sans-serif" font-size="27" font-weight="700" fill="#F5F2EA">B · Letter Lipi</text>
+</svg>
