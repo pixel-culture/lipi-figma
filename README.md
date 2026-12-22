@@ -141,9 +141,8 @@ lipi-figma/
 │       ├── bug_report.md
 │       └── language_or_phrase_request.md
 ├── assets/
-│   ├── cover-1920x1080.png         # Figma Community cover banner
 │   ├── icon-128.png                # 128×128 Figma plugin icon
-│   ├── mascot/                     # Lipi mascot spec, character sheet & PNG variants
+│   ├── mascot/                     # Lipi mascot spec, character sheet & transparent PNGs
 │   └── screenshots/                # README UI screenshots & showcase banner
 ├── scripts/
 │   ├── build-lib.mjs               # Builds ESM lib bundle for unit tests
