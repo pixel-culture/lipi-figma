@@ -2,7 +2,7 @@
 
 <img src="assets/icon-128.png" alt="Lipi by Pixel Culture Figma plugin icon" width="88" height="88" />
 
-# Lipi — Offline Indian Language Localization & Translation Plugin for Figma
+# Lipi Offline Indian Language Localization & Translation Plugin for Figma
 
 **One design, every script.** *Made with ♥ by Pixel Culture.*
 
