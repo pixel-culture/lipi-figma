@@ -6,6 +6,7 @@ import {
   planReplacements, assessOverflow, PHRASEBOOK, phrasebookStats,
   lookupPhrase, translateText, planTranslations, buildReport,
   CITY_LOCALITIES, generateLocalAddress,
+  matchTargetNodesToMaster, buildStyleSpans,
 } from "../dist/lib.mjs";
 
 test("indian number grouping uses lakh and crore style", () => {
@@ -270,7 +271,7 @@ test("mock figma clone and translate flow leaves originals untouched", () => {
   }
   assert.equal(original.children[0].characters, "Pay now");
   assert.equal(clone.children[0].characters, "ഇപ്പോൾ പണമടയ്ക്കുക");
-  assert.match(clone.children[1].characters, /കേരളം/);
+  assert.match(clone.children[1].characters, /69\d{4}|68\d{4}|67\d{4}/);
   assert.equal(clone.name, "Home / Malayalam");
 });
 
@@ -363,12 +364,360 @@ test("name detection covers first names, titles, labels and initials", () => {
   assert.match(translateText("Dr. Sharma", ml, mulberry32(2)).text, /^ഡോ\./);
   assert.match(translateText("Teacher: Anita Verma", ml, mulberry32(2)).text, /^അധ്യാപകൻ: /);
   assert.match(translateText("Sender: Rohit Yadav", ml, mulberry32(2)).text, /^അയച്ചയാൾ: /);
-  const initials = translateText("PS", ml, mulberry32(2));
+  const initials = translateText("PS", ml, mulberry32(2), "Avatar Initials");
   assert.equal(initials.status, "locale");
   assert.match(initials.text, /^[A-Z]{2}$/);
-  // Acronyms are not initials avatars.
-  assert.notEqual(translateText("OTP", ml, mulberry32(2)).kind, "initials");
-  assert.notEqual(translateText("EMI", ml, mulberry32(2)).kind, "initials");
+  // Without an avatar layer hint, bare uppercase tokens are not turned into initials.
+  assert.notEqual(translateText("PS", ml, mulberry32(2)).kind, "initials");
+  // Acronyms are not initials avatars even on avatar-named layers.
+  assert.notEqual(translateText("OTP", ml, mulberry32(2), "Avatar").kind, "initials");
+  assert.notEqual(translateText("EMI", ml, mulberry32(2), "Avatar").kind, "initials");
+  assert.notEqual(translateText("ETA", ml, mulberry32(2)).kind, "initials");
+  assert.notEqual(translateText("COD", ml, mulberry32(2)).kind, "initials");
+  assert.notEqual(translateText("VIP", ml, mulberry32(2)).kind, "initials");
+});
+
+test("random Title Case UI headings are never turned into person names", () => {
+  const ml = getLanguage("ml");
+  const uiHeadings = [
+    "Order Summary",
+    "Credit Card",
+    "Saved Cards",
+    "Bank Transfer",
+    "Top Picks",
+    "Best Sellers",
+    "Fresh Fruits",
+    "Track Order",
+    "Customer Care",
+    "Dark Mode",
+    "Cheese Burst Pizza",
+    "Paneer Butter Masala",
+    "HDFC Bank",
+    "Flash Sale",
+    "Quick Actions",
+    "Account Details",
+  ];
+  for (const heading of uiHeadings) {
+    const r = translateText(heading, ml, mulberry32(9));
+    assert.notEqual(r.kind, "name", heading + " was misclassified as a person name: " + r.text);
+    assert.notEqual(r.kind, "first-name", heading + " was misclassified as a first name: " + r.text);
+  }
+  // Explicit person-name layer hint still localizes cleanly.
+  const hinted = translateText("Zoya Kapoor", ml, mulberry32(9), "Customer Name");
+  assert.equal(hinted.kind, "name");
+  assert.equal(hinted.status, "locale");
+});
+
+test("course, school, subject and entity name layers are never turned into person names", () => {
+  const ml = getLanguage("ml");
+  const cases = [
+    ["Applied Physics", "Course Name"],
+    ["Organic Chemistry", "Course Name"],
+    ["React Bootcamp", "Course Name"],
+    ["Digital Marketing", "Course Name"],
+    ["Early Childhood", "Course Name"],
+    ["Spoken English", "Subject Name"],
+    ["Greenwood Public", "School Name"],
+    ["Morning Batch", "Batch Name"],
+    ["Data Structures", "Module Name"],
+    ["Annual Summit", "Event Name"],
+    ["Teachers Connect", "App Name"],
+    ["Horizon Labs", "Company Name"],
+    ["Mathematics Foundation", "Teacher Name"],
+    ["English Literature", "Student Name"],
+    ["Biology Basics", "Name"],
+  ];
+  for (const [text, layerName] of cases) {
+    const r = translateText(text, ml, mulberry32(11), layerName);
+    assert.notEqual(r.kind, "name", `${layerName} ("${text}") became a person name: ${r.text}`);
+    assert.notEqual(r.kind, "first-name", `${layerName} ("${text}") became a first name: ${r.text}`);
+  }
+  // Real person names on explicit person-role layers still localize properly.
+  for (const [text, layerName] of [
+    ["Zoya Kapoor", "Teacher Name"],
+    ["Aarav Patel", "Student Name"],
+    ["Maya Lin", "Customer Name"],
+  ]) {
+    const r = translateText(text, ml, mulberry32(11), layerName);
+    assert.equal(r.kind, "name", `${layerName} ("${text}") should localize as name`);
+    assert.equal(r.status, "locale");
+  }
+});
+
+test("greetings do not randomize non-name words", () => {
+  const hi = getLanguage("hi");
+  for (const s of ["Welcome Home", "Hi there", "Good morning everyone", "Welcome New User"]) {
+    const r = translateText(s, hi, mulberry32(4));
+    assert.notEqual(r.kind, "greeting", s + " became greeting name: " + r.text);
+  }
+  const real = translateText("Hi, Priya", hi, mulberry32(4));
+  assert.equal(real.kind, "greeting");
+});
+
+test("new dynamic patterns, arrows and compound metadata rows", () => {
+  const hi = getLanguage("hi");
+  assert.equal(translateText("See all →", hi, mulberry32(1)).text, "सभी देखें →");
+  assert.equal(translateText("View all >", hi, mulberry32(1)).text, "सभी देखें >");
+  assert.match(translateText("ETA: 25 mins", hi, mulberry32(1)).text, /25/);
+  assert.match(translateText("Arrives in 15 mins", hi, mulberry32(1)).text, /15/);
+  assert.match(translateText("Delivered on 12 Jan 2026", hi, mulberry32(1)).text, /12.*2026/);
+  assert.equal(translateText("Save 20%", hi, mulberry32(1)).status, "pattern");
+  assert.match(translateText("₹499/mo", hi, mulberry32(1)).text, /₹499/);
+  const compound = translateText("30 mins • 2.5 km away", hi, mulberry32(1));
+  assert.equal(compound.status, "pattern");
+  assert.match(compound.text, /30.*•.*2\.5/);
+});
+
+test("matchTargetNodesToMaster matches by path, then name, then order", () => {
+  const masters = [
+    { id: "m1", name: "Title", path: "Header/Title", characters: "Home" },
+    { id: "m2", name: "Price", path: "Card/Price", characters: "₹499" },
+    { id: "m3", name: "CTA", path: "Footer/CTA", characters: "Pay now" },
+  ];
+  const targets = [
+    { id: "t1", name: "Title", path: "Header/Title", characters: "Old" },
+    { id: "t2", name: "Price", path: "Different/Price", characters: "Old" },
+    { id: "t3", name: "ButtonLabel", path: "Other/ButtonLabel", characters: "Old" },
+  ];
+  const matches = matchTargetNodesToMaster(masters, targets);
+  assert.deepEqual(matches, [
+    { targetId: "t1", masterId: "m1", matchBy: "path" },
+    { targetId: "t2", masterId: "m2", matchBy: "name" },
+    { targetId: "t3", masterId: "m3", matchBy: "order" },
+  ]);
+});
+
+test("buildStyleSpans preserves multiline, label:value and inline styles", () => {
+  const multi = buildStyleSpans(
+    "Title\nBody text",
+    "ശീർഷകം\nവലിയ വിവരണം ഇവിടെ",
+    [{ start: 0, end: 5 }, { start: 5, end: 15 }]
+  );
+  assert.equal(multi.length, 2);
+  assert.equal(multi[0].segmentIndex, 0);
+  assert.equal(multi[1].segmentIndex, 1);
+
+  const labelled = buildStyleSpans(
+    "Total: ₹100",
+    "ആകെ: ₹1,000",
+    [{ start: 0, end: 6 }, { start: 6, end: 11 }]
+  );
+  assert.equal(labelled.length, 2);
+  assert.equal(labelled[0].start, 0);
+  assert.equal(labelled[0].end, 4);
+  assert.equal(labelled[0].segmentIndex, 0);
+  assert.equal(labelled[1].segmentIndex, 1);
+  assert.equal(labelled[1].end, "ആകെ: ₹1,000".length);
+});
+
+test("manual layer type overrides force the selected local type", () => {
+  const ml = getLanguage("ml");
+  const nameRes = translateText("Order Summary", ml, mulberry32(3), "Row Title", "name");
+  assert.equal(nameRes.kind, "manual:name");
+  assert.equal(nameRes.status, "locale");
+  assert.equal(nameRes.confidence, 1);
+
+  const addrRes = translateText("Some random label", ml, mulberry32(3), "Field", "address");
+  assert.equal(addrRes.kind, "manual:address");
+  assert.match(addrRes.text, /കേരളം/);
+  assert.match(addrRes.text, /[1-9]\d{5}/);
+
+  const pinRes = translateText("000000", ml, mulberry32(3), "PIN", "pin");
+  assert.equal(pinRes.kind, "manual:pin");
+  assert.match(pinRes.text, /^[1-9]\d{5}$/);
+
+  const phoneRes = translateText("Call us", ml, mulberry32(3), "Phone", "phone");
+  assert.equal(phoneRes.kind, "manual:phone");
+  assert.match(phoneRes.text, /^\+91 [6-9]\d{4} \d{5}$/);
+
+  const upiRes = translateText("Pay here", ml, mulberry32(3), "UPI", "upi");
+  assert.equal(upiRes.kind, "manual:upi");
+  assert.match(upiRes.text, /@/);
+
+  const moneyRes = translateText("999", ml, mulberry32(3), "Amount", "money");
+  assert.equal(moneyRes.kind, "manual:money");
+  assert.equal(moneyRes.text, "₹999");
+
+  const keepRes = translateText("Pay now", ml, mulberry32(3), "Brand", "keep");
+  assert.equal(keepRes.kind, "manual:keep");
+  assert.equal(keepRes.text, "Pay now");
+
+  const plan = planTranslations([
+    { id: "1", name: "L1", characters: "Box A", typeOverride: "name" },
+    { id: "2", name: "L2", characters: "Box B", typeOverride: "name" },
+    { id: "3", name: "L3", characters: "Pay now", typeOverride: "keep" },
+  ], ml, 42);
+  assert.equal(plan[0].kind, "manual:name");
+  assert.equal(plan[1].kind, "manual:name");
+  assert.notEqual(plan[0].text, plan[1].text);
+  assert.equal(plan[2].text, "Pay now");
+});
+
+test("common tab, feed, education and profile words translate properly", () => {
+  for (const code of ["ml", "hi", "ta", "te", "kn", "bn", "mr"]) {
+    const lang = getLanguage(code);
+    for (const word of ["Recommended", "Activity", "Overview", "Dashboard", "Attendance", "Info", "Bio", "Completed", "Pending", "Schedule"]) {
+      const r = translateText(word, lang, mulberry32(1));
+      assert.equal(r.status, "translated", code + " " + word + " status=" + r.status);
+      assert.notEqual(r.text, word, code + " " + word + " stayed English");
+    }
+  }
+});
+
+test("names inside Profile or Info frames localize while UI words stay safe", () => {
+  const ml = getLanguage("ml");
+  const insideProfile = translateText("Raghav Pillai", ml, mulberry32(5), "Text 1", undefined, "Home / Profile / Header");
+  assert.equal(insideProfile.kind, "name");
+  assert.equal(insideProfile.status, "locale");
+
+  const firstInsideInfo = translateText("Maya", ml, mulberry32(5), "Text", undefined, "Tab / Info");
+  assert.equal(firstInsideInfo.kind, "first-name");
+  assert.equal(firstInsideInfo.status, "locale");
+
+  // UI/education words inside Profile/Info must still translate or stay safe — never become person names.
+  assert.equal(translateText("Recommended", ml, mulberry32(5), "Title", undefined, "Profile / Info").status, "translated");
+  assert.equal(translateText("Activity", ml, mulberry32(5), "Tab", undefined, "Profile").status, "translated");
+  assert.notEqual(translateText("Applied Physics", ml, mulberry32(5), "Course Name", undefined, "Profile / Info").kind, "name");
+  assert.notEqual(translateText("Recommended Workshops", ml, mulberry32(5), "Text", undefined, "Profile / Info").kind, "name");
+  assert.notEqual(translateText("Learning Journey", ml, mulberry32(5), "Text", undefined, "Profile / Info").kind, "name");
+  assert.notEqual(translateText("Completed Assignments", ml, mulberry32(5), "Text", undefined, "Profile / Info").kind, "name");
+});
+
+test("recommended multi-word phrases, sign in/out and offline phrase composer", () => {
+  for (const code of ["ml", "hi", "ta", "te", "kn", "bn", "mr"]) {
+    const lang = getLanguage(code);
+    for (const s of [
+      "Recommended Courses",
+      "Recommended Activity",
+      "Recommended Activities",
+      "Featured Courses",
+      "Popular Courses",
+      "Sign In",
+      "Sign Out",
+    ]) {
+      const r = translateText(s, lang, mulberry32(1));
+      assert.equal(r.status, "translated", code + " " + s + " status=" + r.status);
+      assert.notEqual(r.text, s, code + " " + s + " stayed English");
+    }
+  }
+  const hi = getLanguage("hi");
+  assert.equal(translateText("Upcoming classes", hi, mulberry32(1)).kind, "composed");
+  assert.equal(translateText("Saved lessons", hi, mulberry32(1)).kind, "composed");
+});
+
+test("custom offline local library overrides built-in translations", () => {
+  const ml = getLanguage("ml");
+  const lib = { "recommended courses": { ml: "പ്രത്യേക കോഴ്സുകൾ" } };
+  const r = translateText("Recommended Courses", ml, mulberry32(1), "Heading", undefined, "Home", lib);
+  assert.equal(r.kind, "local-library");
+  assert.equal(r.text, "പ്രത്യേക കോഴ്സുകൾ");
+  assert.equal(r.confidence, 1);
+});
+
+test("chatbot, auth and sentence-pair phrases translate across all languages", () => {
+  for (const code of ["ml", "hi", "ta", "te", "kn", "bn", "mr"]) {
+    const lang = getLanguage(code);
+    for (const s of [
+      "Chatbot",
+      "Already have an account",
+      "Already have an account? Sign in",
+      "Don't have an account? Sign up",
+      "Create an account",
+      "Sign In",
+      "Sign Out",
+      "Or continue with",
+      "Remember me",
+    ]) {
+      const r = translateText(s, lang, mulberry32(1));
+      assert.equal(r.status, "translated", code + " " + s + " status=" + r.status);
+      assert.notEqual(r.text, s, code + " " + s + " stayed English");
+    }
+  }
+});
+
+test("soft line breaks, invisible chars, mixed-language multiline and prefix phrases", () => {
+  const ml = getLanguage("ml");
+  // Invisible unicode & non-breaking space around Activity
+  const act = translateText("Activity\u00A0\u200B", ml, mulberry32(1));
+  assert.equal(act.status, "translated");
+  assert.equal(act.text, "പ്രവർത്തനങ്ങൾ");
+
+  // Figma soft line break (\u2028) with English + Malayalam mixed lines
+  const mixed = translateText("Sign In to\u2028മലയാളം", ml, mulberry32(1));
+  assert.equal(mixed.kind, "multiline");
+  assert.equal(mixed.status, "translated");
+  assert.ok(mixed.text.includes("സൈൻ ഇൻ"), "should translate Sign In to: " + mixed.text);
+  assert.ok(mixed.text.includes("മലയാളം"), "should preserve Malayalam line: " + mixed.text);
+
+  // Prefix phrases followed by app name
+  const welcome = translateText("Welcome to Lipi", ml, mulberry32(1));
+  assert.equal(welcome.kind, "prefix-phrase");
+  assert.ok(welcome.text.includes("Lipi"));
+  const signInTo = translateText("Sign in to Teachers Connect", ml, mulberry32(1));
+  assert.equal(signInTo.kind, "prefix-phrase");
+  assert.ok(signInTo.text.includes("Teachers Connect"));
+
+  // Wrapped single phrase across multiple lines
+  const wrapped = translateText("Already have\nan account?", ml, mulberry32(1));
+  assert.equal(wrapped.status, "translated");
+  assert.equal(wrapped.kind, "multiline-whole");
+  assert.equal(wrapped.text.split("\n").length, 2);
+
+  const wrappedRec = translateText("Recommended\nfor you", ml, mulberry32(1));
+  assert.equal(wrappedRec.status, "translated");
+  assert.equal(wrappedRec.kind, "multiline-whole");
+
+  // Multi-term phrases joined by / or &
+  const multiSlash = translateText("Login / Sign up", ml, mulberry32(1));
+  assert.equal(multiSlash.status, "translated");
+  assert.equal(multiSlash.kind, "multi-term");
+  assert.ok(multiSlash.text.includes(" / "));
+
+  const multiAmp = translateText("Activity & Progress", ml, mulberry32(1));
+  assert.equal(multiAmp.status, "translated");
+  assert.equal(multiAmp.kind, "multi-term");
+  assert.ok(multiAmp.text.includes(" & "));
+
+  // Required markers (*), (N) count badges, leading symbols & numeric stats
+  const reqEmail = translateText("Email *", ml, mulberry32(1));
+  assert.equal(reqEmail.status, "translated");
+  assert.ok(reqEmail.text.endsWith("*"), "keeps *: " + reqEmail.text);
+
+  const countTab = translateText("Courses (12)", ml, mulberry32(1));
+  assert.equal(countTab.status, "translated");
+  assert.ok(countTab.text.endsWith("(12)"), "keeps count: " + countTab.text);
+
+  const leadCheck = translateText("✓ Verified", ml, mulberry32(1));
+  assert.equal(leadCheck.status, "translated");
+  assert.ok(leadCheck.text.startsWith("✓ "), "keeps icon: " + leadCheck.text);
+
+  assert.equal(translateText("12 Courses", ml, mulberry32(1)).kind, "count-noun");
+  assert.equal(translateText("7 Days", ml, mulberry32(1)).kind, "count-noun");
+  assert.equal(translateText("85% Complete", ml, mulberry32(1)).kind, "percent-complete");
+  assert.equal(translateText("Step 1 of 3", ml, mulberry32(1)).kind, "step-of");
+  assert.equal(translateText("2h 30m", ml, mulberry32(1)).kind, "duration-hm");
+  assert.equal(translateText("10 mins read", ml, mulberry32(1)).kind, "mins-suffix");
+
+  // Everyday words added across all 7 languages
+  for (const code of ["ml", "hi", "ta", "te", "kn", "bn", "mr"]) {
+    const lang = getLanguage(code);
+    for (const w of ["Activity", "Activity feed", "Create your account", "Explore", "Recent", "Bookmarks", "History", "Refresh", "Goals", "Level"]) {
+      const r = translateText(w, lang, mulberry32(1));
+      assert.equal(r.status, "translated", code + " " + w);
+      assert.notEqual(r.text, w, code + " " + w);
+    }
+  }
+});
+
+test("addresses match approximate original length", () => {
+  const ml = getLanguage("ml");
+  const shortAddr = translateText("MG Road, Kochi 682001", ml, mulberry32(7));
+  const longAddr = translateText("Flat 14B, Marine Drive Road, Ernakulam South, Kochi, Kerala 682016", ml, mulberry32(7));
+  assert.equal(shortAddr.status, "locale");
+  assert.equal(longAddr.status, "locale");
+  assert.ok(shortAddr.text.length < longAddr.text.length,
+    `short (${shortAddr.text.length}) should be shorter than long (${longAddr.text.length})`);
+  assert.ok(shortAddr.text.length <= 36, "short address too long: " + shortAddr.text);
 });
 
 test("different layers get different local names", () => {

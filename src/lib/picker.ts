@@ -1,5 +1,6 @@
 import { LanguageData, LabelKey, generateLocalAddress, formatAddress } from "./datasets";
 import { formatIndianDate, formatPhone, formatRupees, makeUpiId } from "./format";
+import { looksLikeFullName } from "./names";
 
 // Deterministic seeded RNG so the same seed gives the same content.
 // Designers can re-run a test and get identical results.
@@ -31,7 +32,7 @@ const ENGLISH_LABELS: Record<string, LabelKey> = {
   "welcome": "welcome", "checkout": "checkout", "check out": "checkout",
 };
 
-export function classifyText(raw: string): { kind: TextKind; labelKey?: LabelKey } {
+export function classifyText(raw: string, layerName?: string): { kind: TextKind; labelKey?: LabelKey } {
   const text = raw.trim();
   const lower = text.toLowerCase();
   if (ENGLISH_LABELS[lower]) return { kind: "label", labelKey: ENGLISH_LABELS[lower] };
@@ -43,9 +44,8 @@ export function classifyText(raw: string): { kind: TextKind; labelKey?: LabelKey
   if (/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/.test(text) ||
       /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(text)) return { kind: "date" };
   if (/^[\d,]+(\.\d+)?$/.test(text)) return { kind: "number" };
+  if (looksLikeFullName(text, layerName)) return { kind: "name" };
   const words = text.split(/\s+/).filter(Boolean);
-  if (words.length >= 2 && words.length <= 3 &&
-      words.every((w) => /^[A-Z][a-zA-Z.'-]*$/.test(w))) return { kind: "name" };
   if (words.length === 1 && text.length <= 16) return { kind: "short" };
   if (words.length <= 3 && text.length <= 28) return { kind: "city" };
   return { kind: "sentence" };
@@ -57,9 +57,10 @@ export function replacementFor(
   original: string,
   lang: LanguageData,
   rng: () => number,
-  mode: Mode
+  mode: Mode,
+  layerName?: string
 ): string {
-  const { kind, labelKey } = classifyText(original);
+  const { kind, labelKey } = classifyText(original, layerName);
   const city = pick(rng, lang.cities);
   switch (kind) {
     case "label":
@@ -121,7 +122,7 @@ export function planReplacements(
       id: n.id,
       name: n.name,
       original: n.characters,
-      replacement: replacementFor(n.characters, lang, rng, mode),
-      kind: classifyText(n.characters).kind,
+      replacement: replacementFor(n.characters, lang, rng, mode, n.name),
+      kind: classifyText(n.characters, n.name).kind,
     }));
 }

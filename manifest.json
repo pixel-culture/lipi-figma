@@ -1,9 +1,9 @@
 {
   "name": "Lipi by Pixel Culture",
-  "id": "lipi-local-dev",
+  "id": "lipi-gamepad-dev",
   "api": "1.0.0",
-  "main": "dist/code.js",
-  "ui": "dist/ui.html",
+  "main": "dist/gamepad-code.js",
+  "ui": "dist/gamepad-ui.html",
   "editorType": [
     "figma"
   ],
