@@ -578,7 +578,7 @@ export function translateText(
 
   // 3. Patterns with numbers.
   let m: RegExpMatchArray | null;
-  if ((m = text.match(/^(\d+(?:\.\d+)?)%\s*off(?:\s+up to\s*[₹$]?\s*([\d,]+))?$/i))) {
+  if ((m = text.match(/^(\d+(?:\.\d+)?)%\s*off(?:\s+up to\s*[₹$]?\s*([\d,]+(?:\.\d+)?))?$/i))) {
     let out = m[1] + "% " + w.off;
     if (m[2]) out += ", " + formatRupees(parseAmount(m[2])) + " " + w.upTo;
     return done(out, "pattern", 1, "percent-off");
@@ -661,7 +661,7 @@ export function translateText(
     return done(formatRupees(parseAmount(m[1])) + "/" + unit, "pattern", 0.95, "money-recurring");
   }
   if ((m = text.match(/^delivery in\s+(\d+)\s*(mins?|minutes?)$/i))) {
-    return done(m[1] + " " + w.mins + " " + w.deliveryIn, "pattern", 0.9, "delivery-in");
+    return done(m[1] + " " + (m[1] === "1" ? w.min : w.mins) + " " + w.deliveryIn, "pattern", 0.9, "delivery-in");
   }
   if ((m = text.match(/^(\d+)\s*(mins?|minutes?)$/i))) {
     return done(m[1] + " " + (m[1] === "1" ? w.min : w.mins), "pattern", 1, "minutes");
@@ -669,10 +669,10 @@ export function translateText(
   if ((m = text.match(/^(\d+(?:\.\d+)?)\s*km\s+away$/i))) {
     return done(m[1] + " " + w.kmAway, "pattern", 1, "distance");
   }
-  if ((m = text.match(/^free delivery (?:on orders )?above\s*[₹$]?\s*([\d,]+)$/i))) {
+  if ((m = text.match(/^free delivery (?:on orders )?above\s*[₹$]?\s*([\d,]+(?:\.\d+)?)$/i))) {
     return done(formatRupees(parseAmount(m[1])) + " " + w.freeAbove, "pattern", 0.9, "free-above");
   }
-  if ((m = text.match(/^save\s*[₹$]?\s*([\d,]+)$/i))) {
+  if ((m = text.match(/^save\s*[₹$]?\s*([\d,]+(?:\.\d+)?)$/i))) {
     return done(formatRupees(parseAmount(m[1])) + " " + w.save, "pattern", 0.9, "save-amount");
   }
   if ((m = text.match(/^(total|to pay|amount payable)\s*:?\s*[₹$]?\s*([\d,]+(?:\.\d+)?)$/i))) {
