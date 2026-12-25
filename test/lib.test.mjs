@@ -729,3 +729,77 @@ test("different layers get different local names", () => {
   const unique = new Set(plan.map((p) => p.text));
   assert.ok(unique.size >= 6, "unique names " + unique.size);
 });
+
+test("crore-scale rupee prices retain fractional amounts in dynamic labels", () => {
+  const hi = getLanguage("hi");
+  const cases = [
+    ["INR 12,345,678.75", "₹1,23,45,678.75", "money"],
+    ["Total: ₹12,345,678.75", "कुल ₹1,23,45,678.75", "total-amount"],
+    ["₹12345678/year", "₹1,23,45,678/साल", "money-recurring"],
+    ["10% off up to ₹1,23,456.75", "10% छूट, ₹1,23,456.75 तक", "percent-off"],
+    ["Save ₹1,23,456.75", "₹1,23,456.75 बचाएं", "save-amount"],
+    ["Free delivery on orders above ₹12,345,678.75", "₹1,23,45,678.75 से ऊपर मुफ़्त डिलीवरी", "free-above"],
+  ];
+  for (const [source, expected, kind] of cases) {
+    const result = translateText(source, hi, mulberry32(7));
+    assert.equal(result.status, "pattern", source);
+    assert.equal(result.kind, kind, source);
+    assert.equal(result.text, expected, source);
+  }
+});
+
+test("rating counts and compound delivery metadata preserve numeric values", () => {
+  const hi = getLanguage("hi");
+  const cases = [
+    ["4.8 (1,234,567 reviews)", "4.8 (12,34,567 रेटिंग)", "rating"],
+    ["1,23,456 followers", "1,23,456 फ़ॉलोअर", "count-noun"],
+    ["2.5K views", "2.5K व्यूज़", "count-noun"],
+    ["0 products", "0 आइटम", "item-count"],
+    ["4.6 (12,34,567 reviews) • 1 minute", "4.6 (12,34,567 रेटिंग) • 1 मिनट", "compound"],
+  ];
+  for (const [source, expected, kind] of cases) {
+    const result = translateText(source, hi, mulberry32(7));
+    assert.equal(result.status, "pattern", source);
+    assert.equal(result.kind, kind, source);
+    assert.equal(result.text, expected, source);
+  }
+});
+
+test("delivery durations use singular and plural minute forms consistently", () => {
+  for (const code of ["ml", "hi", "ta", "te", "kn", "bn", "mr"]) {
+    const lang = getLanguage(code);
+    for (const [source, minutes] of [["Delivery in 1 minute", "1 minute"], ["Delivery in 2 minutes", "2 minutes"]]) {
+      const result = translateText(source, lang, mulberry32(7));
+      const duration = translateText(minutes, lang, mulberry32(7));
+      assert.equal(result.kind, "delivery-in", code);
+      assert.equal(result.status, "pattern", code);
+      assert.ok(result.text.startsWith(duration.text + " "), code + ": " + source);
+    }
+  }
+});
+
+test("delivery date and midnight time patterns retain exact numeric components", () => {
+  const hi = getLanguage("hi");
+  const arriving = translateText("Arriving by Tomorrow, 12:05 AM", hi, mulberry32(7));
+  assert.equal(arriving.kind, "arriving");
+  assert.equal(arriving.text, "कल पहुंचेगा, 12:05 सुबह");
+  const ordered = translateText("Ordered on 29 February 2024", hi, mulberry32(7));
+  assert.equal(ordered.kind, "status-date");
+  assert.equal(ordered.text, "ऑर्डर किया 29 फ़र 2024");
+});
+
+test("protected labels and unknown brands retain exact text, including leading zeros", () => {
+  const hi = getLanguage("hi");
+  for (const source of ["  OTP  ", "000482", "sample482@upi", "Acmeworks Studio™"]) {
+    const result = translateText(source, hi, mulberry32(7), "Brand", "keep");
+    assert.equal(result.status, "kept", source);
+    assert.equal(result.kind, "manual:keep", source);
+    assert.equal(result.text, source);
+  }
+  const otp = translateText("Your OTP is 000482. Do not share it with anyone.", hi, mulberry32(7));
+  assert.equal(otp.kind, "otp");
+  assert.equal(otp.text, "आपका OTP है 000482. किसी के साथ साझा न करें.");
+  const brand = translateText("Acmeworks Studio™", hi, mulberry32(7));
+  assert.equal(brand.status, "review");
+  assert.equal(brand.text, "Acmeworks Studio™");
+});
